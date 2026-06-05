@@ -111,3 +111,6 @@ Familiar with Git and GitHub Actions."
 5. **Activate the workflow** using the toggle in the top-right of the editor.
 
 6. **Open the Form Trigger URL** shown on the Form Trigger node, paste a job description and resume, and submit. The workflow will return the structured fit report.
+
+
+7. Demo Video : https://drive.google.com/drive/folders/1tIChDOW5X3IuGMhVWP5zkwXEtlY824nG?usp=drive_link
