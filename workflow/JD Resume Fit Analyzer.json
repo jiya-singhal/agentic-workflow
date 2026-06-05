@@ -1,0 +1,294 @@
+{
+  "name": "JD Resume Fit Analyzer",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "JD Resume Fit Analyzer",
+        "formDescription": "Paste your job description and resume to get a fit score and gap analysis",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Candidate Name"
+            },
+            {
+              "fieldLabel": "Resume Text",
+              "fieldType": "textarea"
+            },
+            {
+              "fieldLabel": "Job Description",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        0,
+        0
+      ],
+      "id": "92288ec0-6186-4118-94cd-9ee854d363a2",
+      "name": "On form submission",
+      "webhookId": "ace6d209-c9e4-4cdc-bc7c-68369456b18f"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a skill extractor. Given this job description, extract all required skills and qualifications. Return ONLY valid JSON, no extra text, no markdown:\n{\"required_skills\": [\"skill1\", \"skill2\"], \"required_experience_years\": 2, \"role_title\": \"...\", \"seniority\": \"junior/mid/senior\"}\n\nJob Description:\n{{ $json[\"Job Description\"] }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        208,
+        0
+      ],
+      "id": "58424e5e-cb5f-4dae-96e1-f152f4f590a3",
+      "name": "Message a model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "nnOWKcmyh236j33m",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a resume parser. Extract all skills and experience from this resume. Return ONLY valid JSON, no extra text, no markdown:\n{\"candidate_skills\": [\"skill1\", \"skill2\"], \"total_experience_years\": 1.5, \"strongest_areas\": [\"area1\", \"area2\"]}\n\nResume:\n{{ $('On form submission').item.json[\"Resume Text\"] }}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        0
+      ],
+      "id": "e69428ad-3fe1-4a16-ad05-99b40fe3bf45",
+      "name": "Message a model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "nnOWKcmyh236j33m",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get raw text outputs from both Gemini nodes\nconst jdRaw = $('Message a model').item.json.content.parts[0].text;\nconst resumeRaw = $('Message a model1').item.json.content.parts[0].text;\n\n// Parse JSON from the text (handle if it's already object or still string)\nconst jdData = typeof jdRaw === 'string' ? JSON.parse(jdRaw) : jdRaw;\nconst resumeData = typeof resumeRaw === 'string' ? JSON.parse(resumeRaw) : resumeRaw;\n\nconst jdSkills = jdData.required_skills.map(s => s.toLowerCase());\nconst resumeSkills = resumeData.candidate_skills.map(s => s.toLowerCase());\n\nconst matched = jdSkills.filter(skill => \n  resumeSkills.some(rs => rs.includes(skill) || skill.includes(rs))\n);\n\nconst score = Math.round((matched.length / jdSkills.length) * 100);\n\nreturn [{\n  json: {\n    candidate_name: $('On form submission').item.json['Candidate Name'],\n    matched_skills: matched,\n    missing_skills: jdSkills.filter(s => !matched.includes(s)),\n    total_jd_skills: jdSkills.length,\n    matched_count: matched.length,\n    fit_score: score,\n    fit_category: score >= 70 ? 'HIGH_FIT' : 'LOW_FIT'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        0
+      ],
+      "id": "4e869a05-67dd-4e2a-89f5-e23436dc7653",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "4cf3a716-0542-4ee8-b77d-fbd3a1a30902",
+              "leftValue": "={{ $json.fit_category }}",
+              "rightValue": "HIGH_FIT",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "adab762f-0c01-4af9-bf95-5c12fd0cda19",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a career advisor. The candidate is a STRONG FIT for this role.\nFit Score: {{ $json.fit_score }}%\nMatched Skills: {{ $json.matched_skills.join(', ') }}\nCandidate: {{ $json.candidate_name }}\n\nWrite an encouraging 3-paragraph response:\n1. Congratulate them on the strong fit\n2. Highlight their strongest matching skills  \n3. Give 2 specific tips to strengthen their application\n\nKeep it practical and motivating."
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        1328,
+        -96
+      ],
+      "id": "ea5a38e3-e02d-4b36-b1b3-959c5aa64ac6",
+      "name": "Message a model2",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "nnOWKcmyh236j33m",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a career advisor. The candidate has skill gaps for this role.\nFit Score: {{ $json.fit_score }}%\nMatched Skills: {{ $json.matched_skills.join(', ') }}\nMissing Skills: {{ $json.missing_skills.join(', ') }}\nCandidate: {{ $json.candidate_name }}\n\nWrite a helpful 3-paragraph response:\n1. Acknowledge what they already have\n2. Explain the key gaps (missing skills)\n3. Give a specific 30-day learning plan to close the gaps\n\nBe honest but encouraging."
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        1328,
+        96
+      ],
+      "id": "3b248d1c-2ccb-45c4-a52a-ef51e53a43f6",
+      "name": "Message a model3",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "nnOWKcmyh236j33m",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Message a model1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Message a model2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message a model3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "833d33a4-0201-4456-9fe0-329d2f82be7e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ed38aae28446fffdd06520f654d6ffca09446d1081a09c6a64664d7052382f5f"
+  },
+  "id": "aDXswFxtgdiwW5tu",
+  "tags": []
+}
